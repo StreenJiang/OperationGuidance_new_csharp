@@ -510,14 +510,11 @@ namespace OperationGuidance_new.Views {
             return new() { deviceCategory };
         }
 
-        protected override void CheckCustomConnections(DeviceBlock block, DeviceCategory category) {
+        protected override DeviceStatus? EvaluateCustomConnection(DeviceCategory category) {
             if (category.Id == 7) {
-                if (IsConnected()) {
-                    block.ResetIconByStatus(DeviceStatus.NORMAL);
-                } else {
-                    block.ResetIconByStatus(DeviceStatus.ERROR);
-                }
+                return IsConnected() ? DeviceStatus.NORMAL : DeviceStatus.ERROR;
             }
+            return null;
         }
 
         protected internal override Task OnTighteningDataStored(OperationDataDTO dto) {

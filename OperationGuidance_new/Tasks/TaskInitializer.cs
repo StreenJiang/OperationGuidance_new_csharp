@@ -26,8 +26,10 @@ namespace OperationGuidance_new.Tasks {
         }
 
         private static async void TaskCheckingLoop() {
+            try {
             await Task.Run(async () => {
                 while (true) {
+                    try {
                     // Query all workstations for devices configuration
                     Dictionary<int, int> toolMaps = new();
                     Dictionary<int, int> armMaps = new();
@@ -35,17 +37,18 @@ namespace OperationGuidance_new.Tasks {
                     Dictionary<int, int> serialPortMaps = new();
                     List<WorkstationDTO> workstations = apis.QueryWorkstationList(new(SystemUtils.MacAddressesDTO.id)).WorkstationsDTOs;
                     foreach (WorkstationDTO workstation in workstations) {
+                        // 使用索引器而非 Add：同一设备被多个工位引用时避免 ArgumentException
                         if (workstation.tool_id != null) {
-                            toolMaps.Add(workstation.tool_id.Value, workstation.id);
+                            toolMaps[workstation.tool_id.Value] = workstation.id;
                         }
                         if (workstation.arm_id != null) {
-                            armMaps.Add(workstation.arm_id.Value, workstation.id);
+                            armMaps[workstation.arm_id.Value] = workstation.id;
                         }
                         if (workstation.communication_id != null) {
-                            communicationMaps.Add(workstation.communication_id.Value, workstation.id);
+                            communicationMaps[workstation.communication_id.Value] = workstation.id;
                         }
                         if (workstation.serial_port_id != null) {
-                            serialPortMaps.Add(workstation.serial_port_id.Value, workstation.id);
+                            serialPortMaps[workstation.serial_port_id.Value] = workstation.id;
                         }
                     }
 
@@ -196,7 +199,8 @@ namespace OperationGuidance_new.Tasks {
                     List<DeviceIoDTO> ioBoxDTOs = apis.QueryDeviceIoList(new(SystemUtils.MacAddressesDTO.id) { ForTask = true }).DeviceIoDTOs;
                     List<DeviceArmDTO> armDTOs = apis.QueryDeviceArmList(new(SystemUtils.MacAddressesDTO.id) { ForTask = true }).DeviceArmDTOs;
                     // Remove ioBoxs which had been deleted
-                    foreach (string key in MainUtils.IoBoxTasks.Keys) {
+                    // 先快照 Key：循环体内会 RemoveIoBoxTask，直接枚举 Keys 会抛 Collection was modified
+                    foreach (string key in MainUtils.IoBoxTasks.Keys.ToList()) {
                         Tuple<string, int> tuple = MainUtils.GetHostFromTCPClientKey(key);
                         List<DeviceIoDTO> ioBoxDtos = ioBoxDTOs.Where(dto => dto.ip == tuple.Item1 && dto.port == tuple.Item2).ToList();
                         List<DeviceArmDTO> armDtos = armDTOs.Where(dto => dto.ip == tuple.Item1 && dto.port == tuple.Item2).ToList();
@@ -281,18 +285,28 @@ namespace OperationGuidance_new.Tasks {
                         }
                     });
 
-                    // Delay in task looping
+                    } catch (Exception ex) {
+                        MainUtils.Error(logger, $"TaskCheckingLoop iteration failed: {ex}");
+                    }
+                    // Delay in task looping（异常后仍保持循环节奏）
                     await Task.Delay(LoopingDelay);
                 }
 
                 async void Reconnect(ATaskBase task, string deviceInfo) {
                     await Task.Run(async () => {
-                        MainUtils.Warn(logger, $"Disconnected to {deviceInfo}, trying to reconnect...");
-                        await task.ConnectAsync();
-                        MainUtils.Info(logger, $"Reconnected to {deviceInfo}");
+                        try {
+                            MainUtils.Warn(logger, $"Disconnected to {deviceInfo}, trying to reconnect...");
+                            await task.ConnectAsync();
+                            MainUtils.Info(logger, $"Reconnected to {deviceInfo}");
+                        } catch (Exception ex) {
+                            MainUtils.Error(logger, $"Reconnect to {deviceInfo} failed: {ex}");
+                        }
                     });
                 }
             });
+            } catch (Exception ex) {
+                MainUtils.Error(logger, $"TaskCheckingLoop fatal: {ex}");
+            }
         }
     }
 }

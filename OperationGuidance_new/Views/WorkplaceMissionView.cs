@@ -269,7 +269,7 @@ namespace OperationGuidance_new.Views {
             }
 
             // 重设icon
-            _barCodePictureBox.Image = WidgetUtils.ResizeImage(_barCodeImage, side, side);
+            WidgetUtils.ReplacePictureBoxImage(_barCodePictureBox, WidgetUtils.ResizeImage(_barCodeImage, side, side));
             _barCodePictureBox.Margin = iconMargin;
             _barCodePictureBox.Size = new(side, side);
 

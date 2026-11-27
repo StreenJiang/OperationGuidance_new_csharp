@@ -1,4 +1,6 @@
-﻿namespace CustomLibrary.Buttons.AbstractClasses {
+﻿using CustomLibrary.Utils;
+
+namespace CustomLibrary.Buttons.AbstractClasses {
     public abstract class AbstractCustomImageTextButton: AbstractCustomButton {
         private Image? _imageShowing;
         private string? _cacheText;
@@ -17,7 +19,7 @@
         }
         protected Image? ImageShowing {
             get => _imageShowing;
-            set => _imageShowing = value;
+            set => _imageShowing = WidgetUtils.ReplaceImage(_imageShowing, value);
         }
         protected int ImageX {
             get => _imageX;
@@ -77,6 +79,15 @@
             this._toolTip.SetToolTip(this, string.Empty);
             Label = _cacheText;
             _onlyIcon = false;
+        }
+
+        protected override void Dispose(bool disposing) {
+            if (disposing) {
+                // 只释放本控件派生的展示图；_icon 可能来自共享静态资源，绝不释放
+                _imageShowing?.Dispose();
+                _imageShowing = null;
+            }
+            base.Dispose(disposing);
         }
     }
 }

@@ -108,14 +108,20 @@ namespace OperationGuidance_new.Tasks {
             });
         }
         public override async void Connect() {
-            while (!Connected && !CloseConnectionManually) {
-                Status = CONNECTING;
-                if (ConnectToServer()) {
-                    RunTask();
-                    Status = CONNECTED;
-                    break;
+            try {
+                while (!Connected && !CloseConnectionManually) {
+                    Status = CONNECTING;
+                    if (ConnectToServer()) {
+                        RunTask();
+                        Status = CONNECTED;
+                        break;
+                    }
+                    await Task.Delay(AutoReconnectingTrialDelay);
                 }
-                await Task.Delay(AutoReconnectingTrialDelay);
+            } catch (Exception e) {
+                // 必须复位：否则 Status 停在 CONNECTING，TaskCheckingLoop 会永远跳过重连
+                Status = DISCONNECTED;
+                logger.Error($"Connect COMMUNICATION[{_device_name} - {_ip}: {_port}] failed: {e}");
             }
         }
         public override Task ConnectAsync() => Task.Run(() => Connect());

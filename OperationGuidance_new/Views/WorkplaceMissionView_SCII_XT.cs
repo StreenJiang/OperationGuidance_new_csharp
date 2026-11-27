@@ -113,17 +113,18 @@ namespace OperationGuidance_new.Views {
             return new() { DeviceCategories.PRINTER };
         }
 
-        protected override void CheckCustomConnections(DeviceBlock block, DeviceCategory category) {
+        protected override DeviceStatus? EvaluateCustomConnection(DeviceCategory category) {
             if (category == DeviceCategories.PRINTER) {
                 var config = ConfigUtils.LoadConfig<SciiXtPrinterConfig>();
                 if (config.enabled == (int) YesOrNo.NO) {
-                    block.ResetIconByStatus(DeviceStatus.EMPTY);
-                } else if (string.IsNullOrEmpty(config.printer_name)) {
-                    block.ResetIconByStatus(DeviceStatus.ERROR);
-                } else {
-                    block.ResetIconByStatus(DeviceStatus.NORMAL);
+                    return DeviceStatus.EMPTY;
                 }
+                if (string.IsNullOrEmpty(config.printer_name)) {
+                    return DeviceStatus.ERROR;
+                }
+                return DeviceStatus.NORMAL;
             }
+            return null;
         }
 
         protected override bool IsChallengeMission() {

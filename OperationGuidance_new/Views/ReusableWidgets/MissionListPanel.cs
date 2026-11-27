@@ -180,10 +180,11 @@ namespace OperationGuidance_new.Views.ReusableWidgets {
         private async Task LoadOneCoverAsync(ProductMissionBlock<ProductMissionDTO> block, CancellationToken ct) {
             await _loadSemaphore.WaitAsync(ct);
             try {
-                (Image? image, string? fileName) = await Task.Run(() => {
+                (Image? image, string? fileName, bool owned) = await Task.Run(() => {
                     ct.ThrowIfCancellationRequested();
                     Image? loaded = null;
                     string? capturedFileName = null;
+                    bool ownedImage = false;
                     if (block.Entity.ProductSides != null) {
                         foreach (var side in block.Entity.ProductSides) {
                             if (!string.IsNullOrEmpty(side.image)) {
@@ -192,24 +193,48 @@ namespace OperationGuidance_new.Views.ReusableWidgets {
                                     capturedFileName = side.image;
                                     // 先缩放再旋转（对齐编辑视图 ProductImageFile.TryCreateDisplayImage 的处理顺序）
                                     bool didResize = ResizeForCover(ref loaded);
+                                    ownedImage = didResize;
                                     if (side.rotate_angle != null) {
-                                        loaded = WidgetUtils.RotateImage(loaded, side.rotate_angle.Value, dispose: didResize);
+                                        Image before = loaded!;
+                                        Image after = WidgetUtils.RotateImage(loaded!, side.rotate_angle.Value, dispose: ownedImage);
+                                        // RotateImage 失败时可能原样返回输入（缓存引用），此时不能声称所有权
+                                        if (!ReferenceEquals(after, before)) {
+                                            ownedImage = true;
+                                        }
+                                        loaded = after;
                                     }
                                     break;
                                 }
                             }
                         }
                     }
-                    return (loaded, capturedFileName);
+                    return (loaded, capturedFileName, ownedImage);
                 }, ct);
 
+                void DisposeOwnedImage() {
+                    if (owned) image?.Dispose();
+                }
+
                 if (image != null && !ct.IsCancellationRequested && !IsDisposed) {
-                    BeginInvoke(() => {
-                        if (!block.IsDisposed && block.Parent != null) {
-                            block.ImageFileName = fileName;
-                            block.CoverImage = image;
-                        }
-                    });
+                    try {
+                        BeginInvoke(() => {
+                            try {
+                                if (!block.IsDisposed && block.Parent != null) {
+                                    block.ImageFileName = fileName;
+                                    // CoverImage 内部会 Clone，源图可在赋值后释放
+                                    block.CoverImage = image;
+                                }
+                            } finally {
+                                DisposeOwnedImage();
+                            }
+                        });
+                    } catch {
+                        // BeginInvoke 失败（句柄已销毁）时，owned 图必须由当前线程释放
+                        DisposeOwnedImage();
+                        throw;
+                    }
+                } else {
+                    DisposeOwnedImage();
                 }
             } catch (OperationCanceledException) {
             } catch (Exception ex) {

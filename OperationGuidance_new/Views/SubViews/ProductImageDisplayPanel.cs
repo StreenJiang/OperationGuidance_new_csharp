@@ -26,8 +26,8 @@ namespace OperationGuidance_new.Views.SubViews {
             g.SmoothingMode = SmoothingMode.HighSpeed;
             if (ProductImage == null || ImageLocation == null) {
                 int newImageSide = Height / 2;
-                ProductDefaultImageShowing = WidgetUtils.ResizeImage(ProductDefaultImage, newImageSide, newImageSide);
-                g.DrawImage(ProductDefaultImageShowing, new Point((Width - ProductDefaultImageShowing.Width) / 2, (Height - newImageSide) / 2));
+                Image showing = GetDefaultImageShowing(newImageSide);
+                g.DrawImage(showing, new Point((Width - showing.Width) / 2, (Height - newImageSide) / 2));
             } else {
                 g.DrawImage(ProductImage, ImageLocation.Value);
             }

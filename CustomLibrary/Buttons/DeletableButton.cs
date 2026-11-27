@@ -26,7 +26,7 @@ namespace CustomLibrary.Buttons {
                 imageLocation = new(Width - closeBtnSide, (Height - ToggleBarRect.Value.Height - closeBtnSide) / 2);
             }
             _imageRect = new(imageLocation, imageSize);
-            _imageShowing = WidgetUtils.ResizeImage(_closeImage, imageSize);
+            _imageShowing = WidgetUtils.ReplaceImage(_imageShowing, WidgetUtils.ResizeImage(_closeImage, imageSize));
         }
 
         private void ClickAnimation(bool goDown) {
@@ -47,7 +47,7 @@ namespace CustomLibrary.Buttons {
         protected override void OnMouseLeave(EventArgs e) {
             base.OnMouseLeave(e);
             _imageRect = null;
-            _imageShowing = null;
+            _imageShowing = WidgetUtils.ReplaceImage(_imageShowing, null);
         }
         protected override void OnMouseMove(MouseEventArgs mevent) {
             base.OnMouseMove(mevent);
@@ -93,6 +93,8 @@ namespace CustomLibrary.Buttons {
 
         protected override void Dispose(bool disposing) {
             if (disposing) {
+                _imageShowing?.Dispose();
+                _imageShowing = null;
                 _closeImage?.Dispose();
             }
             base.Dispose(disposing);

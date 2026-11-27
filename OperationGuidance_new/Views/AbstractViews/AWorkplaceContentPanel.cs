@@ -167,8 +167,8 @@ namespace OperationGuidance_new.Views.AbstractViews {
         protected int _resendSignalToSetterSelectorTimes = 0;
 
         // 任务相关
-        protected List<String> lockMsgs = new();
-        protected List<String> informationMsgs = new();
+        protected readonly ThreadSafeStringList lockMsgs = new();
+        protected readonly ThreadSafeStringList informationMsgs = new();
         internal OperationDataDTO? currentOperationData;
         private bool _isActivating;
         private bool _pendingBoltBarCodePopup;
@@ -792,6 +792,7 @@ namespace OperationGuidance_new.Views.AbstractViews {
         #region Methods
         // 获取条码匹配规则码匹配规则
         protected async void GetBarCodeMatchingRules() {
+            try {
             await Task.Run(() => {
                 _barcodeRelatedDone = false;
 
@@ -831,23 +832,17 @@ namespace OperationGuidance_new.Views.AbstractViews {
                     chains[m.id] = ancestors;
                 }
                 _predecessorChains = chains;
-                Dictionary<int, List<BarCodeMatchingRuleDTO>>.Enumerator productCodes = _productBarCodeMatchingRules.GetEnumerator();
-                while (productCodes.MoveNext()) {
-                    int currId = productCodes.Current.Key;
-                    if (!missionIds.Contains(currId)) {
-                        _productBarCodeMatchingRules.Remove(currId);
-                    }
-                }
-                Dictionary<int, List<BarCodeMatchingRuleDTO>>.Enumerator partsCodes = _partsBarCodeMatchingRules.GetEnumerator();
-                while (partsCodes.MoveNext()) {
-                    int currId = partsCodes.Current.Key;
-                    if (!missionIds.Contains(currId)) {
-                        _partsBarCodeMatchingRules.Remove(currId);
-                    }
-                }
+                // 先对 Key 做快照再删除，避免枚举中修改字典抛 Collection was modified
+                CommonUtils.SafeRemoveWhere(_productBarCodeMatchingRules, id => !missionIds.Contains(id));
+                CommonUtils.SafeRemoveWhere(_partsBarCodeMatchingRules, id => !missionIds.Contains(id));
 
-                _barcodeRelatedDone = true;
             });
+            } catch (Exception ex) {
+                MainUtils.Error(logger, $"GetBarCodeMatchingRules failed: {ex}");
+            } finally {
+                // 无论成功失败都要放行，避免 USB 扫码等待循环永久卡住
+                _barcodeRelatedDone = true;
+            }
         }
         // 载入设备
         private async Task LoadDevicesAsync() {
@@ -932,55 +927,81 @@ namespace OperationGuidance_new.Views.AbstractViews {
         private async void CheckDeviceConnections() {
             await Task.Run(async () => {
                 while (!IsDisposed) {
-                    if (Visible) {
-                        foreach (DeviceBlock block in _deviceBlocks) {
-                            DeviceCategory category = block.Category;
-                            if (category == DeviceCategories.TOOL) {
-                                Check(block, _toolTasks.Values.ToList());
-                            } else if (category == DeviceCategories.ARM) {
-                                Check(block, _ioBoxTasks.Values.Where(task => task.ArmType != null).ToList(), connected => {
-                                    if (MainUtils.IsArmLocatingEnabled()) {
-                                        if (connected) {
-                                            RemoveLockMsg(WorkingProcessPanel.LockedArmDisconnected);
-                                        } else {
-                                            AddLockMsg(WorkingProcessPanel.LockedArmDisconnected);
+                    try {
+                        if (Visible) {
+                            foreach (DeviceBlock block in _deviceBlocks) {
+                                DeviceCategory category = block.Category;
+                                if (category == DeviceCategories.TOOL) {
+                                    Check(block, _toolTasks.Values.ToList());
+                                } else if (category == DeviceCategories.ARM) {
+                                    Check(block, _ioBoxTasks.Values.Where(task => task.ArmType != null).ToList(), connected => {
+                                        if (MainUtils.IsArmLocatingEnabled()) {
+                                            if (connected) {
+                                                RemoveLockMsg(WorkingProcessPanel.LockedArmDisconnected);
+                                            } else {
+                                                AddLockMsg(WorkingProcessPanel.LockedArmDisconnected);
+                                            }
                                         }
+                                    });
+                                } else if (category == DeviceCategories.SERIAL_PORT) {
+                                    Check(block, _serialPortTasks.Values.ToList());
+                                } else if (category == DeviceCategories.COMMUNICATION) {
+                                    Check(block, _communicationTasks.Values.ToList());
+                                } else if (category == DeviceCategories.IOBOX_ARRANGER) {
+                                    Check(block, _ioBoxTasks.Values.Where(task => task.ArrangerType != null).ToList());
+                                } else if (category == DeviceCategories.IOBOX_SETTERSELECTOR) {
+                                    Check(block, _ioBoxTasks.Values.Where(task => task.SetterSelectorType != null).ToList());
+                                } else {
+                                    DeviceStatus? customStatus = EvaluateCustomConnection(category);
+                                    if (customStatus.HasValue) {
+                                        ApplyStatus(block, customStatus.Value, null, null);
                                     }
-                                });
-                            } else if (category == DeviceCategories.SERIAL_PORT) {
-                                Check(block, _serialPortTasks.Values.ToList());
-                            } else if (category == DeviceCategories.COMMUNICATION) {
-                                Check(block, _communicationTasks.Values.ToList());
-                            } else if (category == DeviceCategories.IOBOX_ARRANGER) {
-                                Check(block, _ioBoxTasks.Values.Where(task => task.ArrangerType != null).ToList());
-                            } else if (category == DeviceCategories.IOBOX_SETTERSELECTOR) {
-                                Check(block, _ioBoxTasks.Values.Where(task => task.SetterSelectorType != null).ToList());
-                            } else {
-                                CheckCustomConnections(block, category);
+                                }
                             }
                         }
+                    } catch (Exception ex) {
+                        MainUtils.Error(logger, $"CheckDeviceConnections error: {ex}");
                     }
                     await Task.Delay(_checkDevicesConnectionDelay);
                 }
-            });
-            void Check<T>(DeviceBlock block, List<T> tasks, Action<bool>? action = null) where T : ATaskBase {
-                if (tasks.Count == 0) {
-                    block.ResetIconByStatus(DeviceStatus.EMPTY);
-                } else if (tasks.Find(t => !t.WorkplaceCheckConnection()) != null) {
-                    block.ResetIconByStatus(DeviceStatus.ERROR);
-                    if (action != null) {
-                        action(false);
+
+                // 状态判断留在后台线程；所有控件操作统一封送回 UI 线程
+                void Check<T>(DeviceBlock block, List<T> tasks, Action<bool>? action = null) where T : ATaskBase {
+                    DeviceStatus status;
+                    bool? connected = null;
+                    if (tasks.Count == 0) {
+                        status = DeviceStatus.EMPTY;
+                    } else if (tasks.Find(t => !t.WorkplaceCheckConnection()) != null) {
+                        status = DeviceStatus.ERROR;
+                        connected = false;
+                    } else {
+                        status = DeviceStatus.NORMAL;
+                        connected = true;
                     }
-                } else {
-                    block.ResetIconByStatus(DeviceStatus.NORMAL);
-                    if (action != null) {
-                        action(true);
+                    ApplyStatus(block, status, connected, action);
+                }
+
+                void ApplyStatus(DeviceBlock block, DeviceStatus status, bool? connected, Action<bool>? action) {
+                    if (IsDisposed || !IsHandleCreated) return;
+                    try {
+                        BeginInvoke(() => {
+                            if (block.IsDisposed || block.Parent == null) return;
+                            block.ResetIconByStatus(status);
+                            if (action != null && connected.HasValue) {
+                                action(connected.Value);
+                            }
+                        });
+                    } catch (InvalidOperationException) {
+                        // 句柄在判断与投递之间被销毁，忽略
                     }
                 }
-            }
+            });
         }
 
-        protected virtual void CheckCustomConnections(DeviceBlock block, DeviceCategory category) { }
+        /// <summary>
+        /// 自定义设备类型的连接状态判断。只做状态计算，不得操作控件。
+        /// </summary>
+        protected virtual DeviceStatus? EvaluateCustomConnection(DeviceCategory category) => null;
 
         protected virtual void ActionAfterLoadingDevices() { }
 
@@ -1262,6 +1283,7 @@ namespace OperationGuidance_new.Views.AbstractViews {
 
         // 激活任务
         public virtual async void ActivateMission() {
+            try {
             // *0. Reset all before activating mission
             // 清理之前的后台任务
             _backgroundTaskCts.ForEach(cts => {
@@ -1303,6 +1325,16 @@ namespace OperationGuidance_new.Views.AbstractViews {
                 _currentWorkingBoltIndependence.Clear();
 
                 _ = TerminateMission(WorkplaceProcessStatus.UNACTIVATED);
+            }
+            } catch (Exception ex) {
+                logger.Error($"ActivateMission failed: {ex}", ex);
+                _isActivating = false;
+                WidgetUtils.ShowErrorPopUp($"激活任务失败：{ex.Message}");
+                try {
+                    await TerminateMission(WorkplaceProcessStatus.UNACTIVATED);
+                } catch (Exception termEx) {
+                    logger.Error($"ActivateMission cleanup failed: {termEx}", termEx);
+                }
             }
         }
         protected virtual void PrepareBeforeActivatingMission() {
@@ -2900,22 +2932,26 @@ namespace OperationGuidance_new.Views.AbstractViews {
 
             BeginInvoke(new Action(GetBarCodeMatchingRules));
 
-            await Task.Run(() => {
-                BeginInvoke(async () => {
-                    try {
-                        // Load devices asynchronously to avoid delay UI creating
-                        await LoadDevicesAsync();
+            try {
+                await Task.Run(() => {
+                    BeginInvoke(async () => {
+                        try {
+                            // Load devices asynchronously to avoid delay UI creating
+                            await LoadDevicesAsync();
 
-                        // Initialize others
-                        InitializeAfterHandelCreated();
+                            // Initialize others
+                            InitializeAfterHandelCreated();
 
-                        // If is self looping mode, then activate mission automatically
-                        ActivateMissionAutomatically();
-                    } catch (Exception ex) {
-                        logger.Error($"OnHandleCreated发生未预期异常: {ex.Message}", ex);
-                    }
+                            // If is self looping mode, then activate mission automatically
+                            ActivateMissionAutomatically();
+                        } catch (Exception ex) {
+                            logger.Error($"OnHandleCreated发生未预期异常: {ex.Message}", ex);
+                        }
+                    });
                 });
-            });
+            } catch (Exception ex) {
+                logger.Error($"OnHandleCreated outer failed: {ex.Message}", ex);
+            }
         }
         protected override void OnHandleDestroyed(EventArgs e) {
             // 先取消后台任务，释放可能持有的 _storeTighteningDataLock
@@ -2931,7 +2967,11 @@ namespace OperationGuidance_new.Views.AbstractViews {
             if (_missionRecord != null
                     && (IsExcelExportEnabled || IsTxtExportEnabled)
                     && Volatile.Read(ref _exportTriggered) == 0) {
-                OnMissionCompleted(WorkplaceProcessStatus.FINISHED_NG).Wait();
+                try {
+                    OnMissionCompleted(WorkplaceProcessStatus.FINISHED_NG).GetAwaiter().GetResult();
+                } catch (Exception ex) {
+                    logger.Error($"Export on destroy failed: {ex}", ex);
+                }
             }
 
             base.OnHandleDestroyed(e);

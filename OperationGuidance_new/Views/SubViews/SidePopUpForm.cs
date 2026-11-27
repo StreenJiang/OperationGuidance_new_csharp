@@ -159,7 +159,7 @@ namespace OperationGuidance_new.Views.SubViews {
                 if (image != null) {
                     float zoomingRatio = MainUtils.GetZoomingRatio(image.Size, SmallSideImage.Size);
                     Image imageTemp = MainUtils.ResizeImageByZoomingRatio(image, zoomingRatio);
-                    SmallSideImage.Image = imageTemp;
+                    WidgetUtils.ReplacePictureBoxImage(SmallSideImage, imageTemp);
                     if (SmallSideImage.Width > imageTemp.Width) {
                         int iHPadding = (SmallSideImage.Width - imageTemp.Width) / 2;
                         SmallSideImage.Padding = new(iHPadding, 0, iHPadding, 0);
@@ -171,7 +171,7 @@ namespace OperationGuidance_new.Views.SubViews {
             } else {
                 float zoomingRatio = MainUtils.GetZoomingRatio(_workplace._defaultImage.Size, SmallSideImage.Size) * .5F;
                 Image imageTemp = MainUtils.ResizeImageByZoomingRatio(_workplace._defaultImage, zoomingRatio);
-                SmallSideImage.Image = imageTemp;
+                WidgetUtils.ReplacePictureBoxImage(SmallSideImage, imageTemp);
                 int iHPadding = (SmallSideImage.Width - imageTemp.Width) / 2;
                 int iVPadding = (SmallSideImage.Height - imageTemp.Height) / 2;
                 SmallSideImage.Padding = new(iHPadding, iVPadding, iHPadding, iVPadding);

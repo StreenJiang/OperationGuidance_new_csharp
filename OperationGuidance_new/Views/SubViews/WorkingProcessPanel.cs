@@ -184,6 +184,15 @@ namespace OperationGuidance_new.Views.SubViews {
             }
         }
 
+        protected override void Dispose(bool disposing) {
+            if (disposing) {
+                _iconShowing?.Dispose();
+                _iconShowing = null;
+                _pictureBox?.Image?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         private void InvokeResizing() {
             _borderRect.Size = Size;
             _borderSize = Width / 40 + Height / 80;
@@ -202,9 +211,9 @@ namespace OperationGuidance_new.Views.SubViews {
                 imageSide = (int) (_picturePanel.Width * .85);
             }
             if (_tightenOrLoosen == TightenOrLoosen.TIGHTENING) {
-                _iconShowing = WidgetUtils.ResizeImage(_clockwiseIcon, new Size(imageSide, imageSide));
+                _iconShowing = WidgetUtils.ReplaceImage(_iconShowing, WidgetUtils.ResizeImage(_clockwiseIcon, new Size(imageSide, imageSide)));
             } else {
-                _iconShowing = WidgetUtils.ResizeImage(_anticlockwiseIcon, new Size(imageSide, imageSide));
+                _iconShowing = WidgetUtils.ReplaceImage(_iconShowing, WidgetUtils.ResizeImage(_anticlockwiseIcon, new Size(imageSide, imageSide)));
             }
         }
 

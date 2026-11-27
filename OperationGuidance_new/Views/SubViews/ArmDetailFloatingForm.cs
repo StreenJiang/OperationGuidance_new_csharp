@@ -32,13 +32,10 @@ namespace OperationGuidance_new.Views.SubViews {
                 };
                 panel.Paint += (sender, eventArgs) => {
                     Graphics g = eventArgs.Graphics;
-                    Image icon;
                     int imageSide = (int) (_panelHeight * .8);
-                    if (armTask.Connected) {
-                        icon = WidgetUtils.ResizeImage(_statusIconConnected, imageSide, imageSide);
-                    } else {
-                        icon = WidgetUtils.ResizeImage(_statusIconDisconnected, imageSide, imageSide);
-                    }
+                    using Image icon = armTask.Connected
+                        ? WidgetUtils.ResizeImage(_statusIconConnected, imageSide, imageSide)
+                        : WidgetUtils.ResizeImage(_statusIconDisconnected, imageSide, imageSide);
                     int imageY = (_panelHeight - imageSide) / 2;
                     g.DrawImage(icon, new Point(0, imageY));
                     g.DrawString($"{armTask.Ip} : {armTask.Port}", font, new SolidBrush(ColorConfigs.COLOR_TEXT_BOX_FOREGROUND), new Point((int) (_panelHeight * 1.15), imageY));

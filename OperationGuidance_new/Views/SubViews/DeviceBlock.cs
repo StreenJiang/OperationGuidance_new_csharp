@@ -15,6 +15,12 @@ namespace OperationGuidance_new.Views.SubViews {
         private CustomFloatingForm? _floatingForm;
         private CustomPopUpForm? _popUpForm;
 
+        // 三张状态图标只解码一次；本控件独占，Dispose 时释放
+        private Image? _iconNormal;
+        private Image? _iconError;
+        private Image? _iconEmpty;
+        private DeviceStatus? _currentStatus;
+
         public DeviceCategory Category { get => _category; set => _category = value; }
         public Color? BorderColor { get => _borderColor; set => _borderColor = value; }
         public string CategoryName { get => _categoryName; set => _categoryName = value; }
@@ -24,7 +30,10 @@ namespace OperationGuidance_new.Views.SubViews {
         public DeviceBlock(DeviceCategory category) : base() {
             _category = category;
             _categoryName = category.Name;
-            Icon = CommonUtils.ImageBase64ToImage(category.IconEmptyStr);
+            _iconNormal = CommonUtils.ImageBase64ToImage(category.IconStr);
+            _iconError = CommonUtils.ImageBase64ToImage(category.IconErrorStr);
+            _iconEmpty = CommonUtils.ImageBase64ToImage(category.IconEmptyStr);
+            SetIcon(DeviceStatus.EMPTY);
         }
 
         protected override void OnSizeChanged(EventArgs e) {
@@ -33,18 +42,20 @@ namespace OperationGuidance_new.Views.SubViews {
         }
 
         public void ResetIconByStatus(DeviceStatus status) {
-            switch (status) {
-                case DeviceStatus.NORMAL:
-                    Icon = CommonUtils.ImageBase64ToImage(_category.IconStr);
-                    break;
-                case DeviceStatus.ERROR:
-                    Icon = CommonUtils.ImageBase64ToImage(_category.IconErrorStr);
-                    break;
-                case DeviceStatus.EMPTY:
-                    Icon = CommonUtils.ImageBase64ToImage(_category.IconEmptyStr);
-                    break;
-            }
+            // 状态未变化时不再重建图像：避免每 2 秒产生新的 GDI+ 对象
+            if (_currentStatus == status) return;
+            SetIcon(status);
+        }
+
+        private void SetIcon(DeviceStatus status) {
+            _currentStatus = status;
+            Icon = status switch {
+                DeviceStatus.NORMAL => _iconNormal,
+                DeviceStatus.ERROR => _iconError,
+                _ => _iconEmpty,
+            };
             ResizeIconImage();
+            Invalidate();
         }
 
         protected override void PaintAfter(PaintEventArgs e) {
@@ -65,6 +76,18 @@ namespace OperationGuidance_new.Views.SubViews {
         }
 
         protected override void ResizeTextLabel() {
+        }
+
+        protected override void Dispose(bool disposing) {
+            if (disposing) {
+                _iconNormal?.Dispose();
+                _iconError?.Dispose();
+                _iconEmpty?.Dispose();
+                _iconNormal = null;
+                _iconError = null;
+                _iconEmpty = null;
+            }
+            base.Dispose(disposing);
         }
     }
 }

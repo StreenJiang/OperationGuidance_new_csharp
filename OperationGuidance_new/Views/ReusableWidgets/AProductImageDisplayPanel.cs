@@ -1,5 +1,6 @@
 // using CustomLibrary.Constants;
 
+using CustomLibrary.Utils;
 using OperationGuidance_service.Models.DTOs;
 
 namespace OperationGuidance_new.Views.ReusableWidgets {
@@ -19,7 +20,10 @@ namespace OperationGuidance_new.Views.ReusableWidgets {
         private Rectangle _maxRect;
 
         protected Image ProductDefaultImage { get => _productDefaultImage; set => _productDefaultImage = value; }
-        protected Image? ProductDefaultImageShowing { get => _productDefaultImageShowing; set => _productDefaultImageShowing = value; }
+        protected Image? ProductDefaultImageShowing {
+            get => _productDefaultImageShowing;
+            set => _productDefaultImageShowing = WidgetUtils.ReplaceImage(_productDefaultImageShowing, value);
+        }
         public Image? ProductImage { get => _productImage; set => _productImage = value; }
         public Point? ImageLocation { get => _imageLocation; set => _imageLocation = value; }
         // protected List<Rectangle> DifferentRects { get => _differentRects; set => _differentRects = value; }
@@ -35,6 +39,19 @@ namespace OperationGuidance_new.Views.ReusableWidgets {
             //     _differentRects.Add(new());
             // }
             _maxRect = new();
+        }
+
+        /// <summary>
+        /// 按边长复用默认图展示对象，避免每次 Paint 都创建新的 GDI+ 对象。
+        /// </summary>
+        protected Image GetDefaultImageShowing(int side) {
+            side = Math.Max(1, side);
+            if (_productDefaultImageShowing == null
+                    || _productDefaultImageShowing.Width != side
+                    || _productDefaultImageShowing.Height != side) {
+                ProductDefaultImageShowing = WidgetUtils.ResizeImage(ProductDefaultImage, side, side);
+            }
+            return _productDefaultImageShowing!;
         }
 
         public void SetImage(Image? productImage, Point? imageLocation) {

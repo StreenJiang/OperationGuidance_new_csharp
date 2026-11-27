@@ -7,6 +7,16 @@ namespace OperationGuidance_service.Utils {
     public static class CommonUtils {
         private static ILog logger = SystemUtils.GetLogger(typeof(CommonUtils));
 
+        /// <summary>
+        /// 先对 Key 做快照再删除，避免在枚举字典时修改字典抛 InvalidOperationException。
+        /// </summary>
+        public static void SafeRemoveWhere<TKey, TValue>(
+                Dictionary<TKey, TValue> dict, Func<TKey, bool> predicate) where TKey : notnull {
+            foreach (TKey key in dict.Keys.Where(predicate).ToList()) {
+                dict.Remove(key);
+            }
+        }
+
         public static string GetBaseDirectory() {
             string baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
             string visualStudioDebugPath = "\\OperationGuidance_new\\bin\\Debug\\net6.0-windows";

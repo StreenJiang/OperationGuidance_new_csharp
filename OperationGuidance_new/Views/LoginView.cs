@@ -25,7 +25,10 @@ namespace OperationGuidance_new.Views {
         #endregion
 
         public Image Back { get => _back; set => _back = value; }
-        public Image BackShowing { get => _backShowing; set => _backShowing = value; }
+        public Image BackShowing {
+            get => _backShowing;
+            set => _backShowing = WidgetUtils.ReplaceImage(_backShowing, value)!;
+        }
         public Size MainFormSize { get => _mainFormSize; set => _mainFormSize = value; }
         public Action<Size> AfterLogin { get => _afterLogin; set => _afterLogin = value; }
         public Action<Size>? AfterAdminLogin { get => _afterAdminLogin; set => _afterAdminLogin = value; }
@@ -52,6 +55,7 @@ namespace OperationGuidance_new.Views {
 
         #region Initialization methods
         public async void ShowLoginForm(bool firstLogin = false) {
+            try {
             WidgetUtils.RefreshMainSize(MainUtils.GetSettingResolution());
             _isLoggedIn = false;
             _isAdminLogin = false;
@@ -96,6 +100,9 @@ namespace OperationGuidance_new.Views {
                 string account = _loginForm.AccountBox.GetTextBox(0).Box.Text;
                 string password = _loginForm.PasswordBox.GetTextBox(0).Box.Text;
                 CheckLoginByApi(account, password);
+            }
+            } catch (Exception ex) {
+                log.Error($"ShowLoginForm failed: {ex}", ex);
             }
         }
         protected virtual void CheckLoginByApi(string account, string password) {

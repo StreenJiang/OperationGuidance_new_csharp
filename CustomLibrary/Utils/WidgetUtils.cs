@@ -244,6 +244,28 @@ namespace CustomLibrary.Utils {
         }
 
         /// <summary>
+        /// 替换控件独占的派生展示图：引用不同时释放旧图，返回新图。
+        /// 仅用于“由本控件通过 ResizeImage 新建”的图片，不得用于共享资源图或缓存图。
+        /// </summary>
+        public static Image? ReplaceImage(Image? current, Image? replacement) {
+            if (!ReferenceEquals(current, replacement)) {
+                current?.Dispose();
+            }
+            return replacement;
+        }
+
+        /// <summary>
+        /// 替换 PictureBox 的展示图并释放旧图。
+        /// 仅用于“由本控件通过 ResizeImage 新建”的图片，不得用于共享资源图或缓存图。
+        /// </summary>
+        public static void ReplacePictureBoxImage(PictureBox box, Image? image) {
+            if (ReferenceEquals(box.Image, image)) return;
+            Image? old = box.Image;
+            box.Image = image;
+            old?.Dispose();
+        }
+
+        /// <summary>
         /// Get zooming ratio
         /// </summary>
         /// <param name="imageSize">Size of image.</param>

@@ -1982,16 +1982,16 @@ namespace OperationGuidance_new.Views {
                 g.SmoothingMode = SmoothingMode.HighSpeed;
                 if (ProductImage == null || ImageLocation == null) {
                     int newImageSide = Height / 20;
-                    ProductDefaultImageShowing = WidgetUtils.ResizeImage(ProductDefaultImage, newImageSide, newImageSide);
+                    Image showing = GetDefaultImageShowing(newImageSide);
                     int gapBetweenImageAndText = newImageSide / 4;
 
                     Font = new(WidgetsConfigs.SystemFontFamily, newImageSide * .6F, FontStyle.Regular, GraphicsUnit.Pixel);
                     int textWidth = (int) (g.MeasureString(_defaultText, Font).Width);
-                    int imageX = (Width - ProductDefaultImageShowing.Width - textWidth - gapBetweenImageAndText) / 2;
-                    g.DrawImage(ProductDefaultImageShowing, new Point(imageX, (Height - newImageSide) / 2));
+                    int imageX = (Width - showing.Width - textWidth - gapBetweenImageAndText) / 2;
+                    g.DrawImage(showing, new Point(imageX, (Height - newImageSide) / 2));
 
                     Brush brush = new SolidBrush(ColorConfigs.COLOR_EMPTY_PRODUCT_IMAGE_NOTICE_TEXT);
-                    Point point = new Point(imageX + ProductDefaultImageShowing.Width + gapBetweenImageAndText, (Height - Font.Height) / 2 - Font.Height / 10);
+                    Point point = new Point(imageX + showing.Width + gapBetweenImageAndText, (Height - Font.Height) / 2 - Font.Height / 10);
                     g.DrawString(_defaultText, Font, brush, point);
                 } else {
                     // 画产品图片

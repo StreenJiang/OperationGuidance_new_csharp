@@ -166,15 +166,11 @@ namespace CustomLibrary.Buttons {
         private void PicturePanelPaint(object? sender, PaintEventArgs eventArgs) {
             Graphics g = eventArgs.Graphics;
             g.Clear(_picturePanel.BackColor);
-            Image imageShowing;
-            if (_showingDefault) {
-                int side = _picturePanelHeight / 3;
-                imageShowing = WidgetUtils.ResizeImage(_image, side, side);
-            } else {
-                float widthRatio = _picturePanel.Width / (float) _image.Width;
-                float heightRatio = _picturePanelHeight / (float) _image.Height;
-                imageShowing = WidgetUtils.ResizeImageByZoomingRatio(_image, Math.Min(widthRatio, heightRatio));
-            }
+            using Image imageShowing = _showingDefault
+                ? WidgetUtils.ResizeImage(_image, _picturePanelHeight / 3, _picturePanelHeight / 3)
+                : WidgetUtils.ResizeImageByZoomingRatio(_image, Math.Min(
+                    _picturePanel.Width / (float) _image.Width,
+                    _picturePanelHeight / (float) _image.Height));
             g.DrawImage(imageShowing, new Point((_picturePanel.Width - imageShowing.Width) / 2, (_picturePanelHeight - imageShowing.Height) / 2));
         }
 

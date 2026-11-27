@@ -228,6 +228,9 @@ namespace OperationGuidance_new.Utils {
             "\u0017","\u0018","\u0019","\u001A","\u001B","\u001C","\u001D","\u001E","\u001F"
         };
 
+        public static string GetLogsDirectory() =>
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+
         public static string GetBaseDirectory() {
             string baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
             string visualStudioDebugPath = "\\OperationGuidance_new\\bin\\Debug\\net6.0-windows";

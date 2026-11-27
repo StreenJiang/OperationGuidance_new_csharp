@@ -730,9 +730,14 @@ namespace CustomLibrary.ComboBoxes {
             private void Resizing(object? s, EventArgs e) {
                 // Resize and relocate icon
                 int iconSide = (int) (Height * .5);
+                Image? oldCollapse = _iconCollapseShowing;
+                Image? oldExpand = _iconExpandShowing;
                 _iconCollapseShowing = WidgetUtils.ResizeImage(_iconCollapse, iconSide, iconSide);
                 _iconExpandShowing = WidgetUtils.ResizeImage(_iconExpand, iconSide, iconSide);
                 SetIcon();
+                // _iconShowing 是上面两张图的别名，SetIcon() 之后旧图已无人引用，可安全释放
+                oldCollapse?.Dispose();
+                oldExpand?.Dispose();
                 _iconPosition = new(Width - (int) (iconSide + (Height / 3.5)), (Height - iconSide) / 2);
             }
 

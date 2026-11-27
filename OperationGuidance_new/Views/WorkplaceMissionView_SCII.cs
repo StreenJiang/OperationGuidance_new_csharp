@@ -990,7 +990,7 @@ namespace OperationGuidance_new.Views {
             // icon的边长
             int side = (int) (_barCodePictureBox.Parent.Height * .675);
             // 重设icon
-            _barCodePictureBox.Image = WidgetUtils.ResizeImage(_barCodeImage, side, side);
+            WidgetUtils.ReplacePictureBoxImage(_barCodePictureBox, WidgetUtils.ResizeImage(_barCodeImage, side, side));
             _barCodePictureBox.Margin = new((_barCodePictureBox.Parent.Height - side) / 2);
             _barCodePictureBox.Size = new(side, side);
 

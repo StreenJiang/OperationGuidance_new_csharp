@@ -7,7 +7,7 @@ namespace OperationGuidance_new.Utils {
         public static void CleanOldLogs(int retentionDays) {
             if (retentionDays <= 0) return;
 
-            string logsDir = AppDomain.CurrentDomain.BaseDirectory + "logs\\";
+            string logsDir = MainUtils.GetLogsDirectory();
 
             string[] logFiles;
             try {

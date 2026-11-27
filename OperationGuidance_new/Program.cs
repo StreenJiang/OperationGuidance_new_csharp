@@ -9,6 +9,10 @@ namespace OperationGuidance_new {
         /// </summary>
         [STAThread]
         static void Main() {
+            // 日志目录必须基于 exe 所在目录，避免从快捷方式/计划任务启动时写到其他工作目录
+            log4net.GlobalContext.Properties["LogDir"] = AppDomain.CurrentDomain.BaseDirectory;
+            Directory.CreateDirectory(MainUtils.GetLogsDirectory());
+
             // Avoid launch multiple times
             using (Mutex mutex = new Mutex(false, System.AppDomain.CurrentDomain.FriendlyName)) {
                 if (!mutex.WaitOne(0, false)) {
@@ -18,7 +22,9 @@ namespace OperationGuidance_new {
                 // To customize application configuration such as set high DPI settings or default font,
                 // see https://aka.ms/applicationconfiguration.
                 ApplicationConfiguration.Initialize();
-                // Initialize dependencies injection 
+                // 注册全局异常兜底，必须在创建任何窗体之前
+                CrashReporter.Initialize();
+                // Initialize dependencies injection
                 DependencyInjector.Initialize();
 
                 // Background: clean old log files
@@ -36,7 +42,7 @@ namespace OperationGuidance_new {
                     MainUtils.logger.Error($"Error while runing application, e = {e}");
 
                     WidgetUtils.ShowErrorPopUp($"程序运行错误，错误信息e: {e}");
-                    throw e;
+                    throw;
                 }
             }
         }

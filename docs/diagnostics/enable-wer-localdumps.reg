@@ -1,0 +1,8 @@
+Windows Registry Editor Version 5.00
+
+; 为 OperationGuidance_new.exe 启用 Windows 错误报告本地转储
+; 需要以管理员权限导入。导入后重启软件，复现崩溃后到 DumpFolder 取 .dmp。
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\OperationGuidance_new.exe]
+"DumpFolder"="C:\\ProgramData\\OperationGuidance\\Crashes"
+"DumpType"=dword:00000002
+"DumpCount"=dword:0000000a
