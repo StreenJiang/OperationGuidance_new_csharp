@@ -156,6 +156,7 @@ Never dispose a shared `ProductImageCache` reference. Three defenses:
 
 - `docs/superpowers/specs/` — Design specs
 - `docs/superpowers/plans/` — Implementation plans
+- `docs/merge-notes/` — 分支合并记录、冲突解决与风险点
 
 ## Agent skills
 

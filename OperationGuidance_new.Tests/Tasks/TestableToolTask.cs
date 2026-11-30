@@ -1,6 +1,7 @@
 using System.Reflection;
 using OperationGuidance_new.Constants;
 using OperationGuidance_new.Tasks;
+using OperationGuidance_new.Tasks.AbstractClasses;
 using Xunit;
 
 namespace OperationGuidance_new.Tests.Tasks;
@@ -15,9 +16,14 @@ public class TestableToolTask : ToolTask
     private Func<string, bool>? _sendHandler;
 
     public TestableToolTask(int deviceId = 1, string? name = "TEST", string ip = "127.0.0.1", int port = 4545)
-        : base(deviceId, name, ip, port, DeviceType_Tool.PF6000_OP, workstationId: 1)
+        : this(DeviceType_Tool.PF6000_OP, deviceId, name, ip, port) { }
+
+    public TestableToolTask(DeviceTypeTool tool, int deviceId = 1, string? name = "TEST",
+        string ip = "127.0.0.1", int port = 4545)
+        : base(deviceId, name, ip, port, tool, workstationId: 1)
     {
-        // Access private fields via reflection for assertions
+        // Align with the default Connected=true role: a connected tool with a ready session
+        Status = ATaskBase.CONNECTED;
     }
 
     /// <summary>Control the Connected state from tests.</summary>
@@ -26,6 +32,9 @@ public class TestableToolTask : ToolTask
 
     /// <summary>Set a custom handler for SendCommand. Return null to use default (true).</summary>
     public void SetSendHandler(Func<string, bool>? handler) => _sendHandler = handler;
+
+    /// <summary>Number of SendCommand invocations (test-only; independent of the handler result).</summary>
+    public int SentCount { get; private set; }
 
     /// <summary>Simulate SendCommand returns: a list of bool results consumed in order.</summary>
     public void SetSendResults(params bool[] results)
@@ -36,10 +45,15 @@ public class TestableToolTask : ToolTask
 
     protected override bool SendCommand(string command)
     {
-        if (_sendHandler != null)
-            return _sendHandler(command);
-        return true;
+        SentCount++;
+        bool ok = _sendHandler?.Invoke(command) ?? true;
+        if (ok) NoteDeviceCommandSent();
+        return ok;
     }
+
+    public long NowForTest => NowMs;
+    public void SetLastRundownForTest(long ms) => SetField("_lastRundownAtMs", ms);
+    public void SetSendingPSetForTest(int value) => SetField("_sendingPSet", value);
 
     // --- Reflection-based state accessors for assertions ---
 

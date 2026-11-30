@@ -394,3 +394,6 @@ omnisharp.json
 
 # Ignore temp build test output
 Tempbuildtest/
+
+# Ignore WorkBuddy workspace memory
+.workbuddy/

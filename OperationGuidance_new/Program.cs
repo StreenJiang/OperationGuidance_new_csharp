@@ -1,6 +1,7 @@
 using CustomLibrary.Utils;
 using OperationGuidance_new.Utils;
 using OperationGuidance_service.Configurations;
+using System.Reflection;
 
 namespace OperationGuidance_new {
     internal static class Program {
@@ -26,6 +27,11 @@ namespace OperationGuidance_new {
                 CrashReporter.Initialize();
                 // Initialize dependencies injection
                 DependencyInjector.Initialize();
+
+                // 启动即记录版本：安装包版本在构建时注入程序集，现场日志可直接判断运行版本
+                Assembly assembly = Assembly.GetExecutingAssembly();
+                string informationalVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+                MainUtils.logger.Info($"程序启动 version={informationalVersion} | assembly={assembly.GetName().Version} | exe={Environment.ProcessPath}");
 
                 // Background: clean old log files
                 int retentionDays = MainUtils.GetLogsRetentionDays();
