@@ -2011,7 +2011,7 @@ namespace OperationGuidance_new.Views.AbstractViews {
                     AddLockMsg(WorkingProcessPanel.AdminConfirmation);
                     if (_adminPasswordPopUpForm == null || _adminPasswordPopUpForm.IsDisposed) {
                         _adminConfirmed = false;
-                        BoltNGConfirmPopUp();
+                        OpenBoltNGConfirmPopUpOnUiThread();
                     }
                 }
             } else {
@@ -2361,6 +2361,29 @@ namespace OperationGuidance_new.Views.AbstractViews {
 
         // 螺栓拧紧NG时，如果需要管理员输入密码，则调用此方法
         protected void BoltNGConfirmPopUp() => OpenAdminPasswordPopUpForm("拧紧错误，工具已锁止。请输入管理员密码解锁。", allowCancel: false);
+
+        /// <summary>
+        /// BoltNGConfirmPopUp 会创建并 ShowDialog 模态窗体，必须回到 UI 线程执行。
+        /// 调用来源（锁定检查循环）运行在后台线程，不能直接调用。
+        /// </summary>
+        private void OpenBoltNGConfirmPopUpOnUiThread() {
+            if (IsDisposed || !IsHandleCreated) {
+                return;
+            }
+            if (InvokeRequired) {
+                try {
+                    BeginInvoke(new Action(OpenBoltNGConfirmPopUpOnUiThread));
+                } catch (InvalidOperationException) {
+                    // 句柄在判断与投递之间被销毁，忽略
+                }
+                return;
+            }
+            // 后台循环可能连续投递多次，窗体创建后（_adminPasswordPopUpForm 非空）不再重复弹窗
+            if (_adminPasswordPopUpForm != null && !_adminPasswordPopUpForm.IsDisposed) {
+                return;
+            }
+            BoltNGConfirmPopUp();
+        }
 
         // NG次数达到上限，任务失败，必须管理员输入密码确认
         protected virtual void MissionNGConfirmPopUp(string msg) {

@@ -52,6 +52,10 @@ namespace OperationGuidance_new.Views.SubViews {
         public TightenOrLoosen TightenOrLoosen {
             get => _tightenOrLoosen;
             set {
+                // 锁定检查循环每 50ms 会重复设置同一个值，值没变就不必重建图标
+                if (_tightenOrLoosen == value) {
+                    return;
+                }
                 _tightenOrLoosen = value;
                 InvokeResizing();
             }
@@ -194,6 +198,19 @@ namespace OperationGuidance_new.Views.SubViews {
         }
 
         private void InvokeResizing() {
+            if (IsDisposed) {
+                return;
+            }
+            // 本方法会替换并释放 _iconShowing，必须和 RunLoop 的旋转绘制在同一线程串行执行，
+            // 否则后台线程（锁定检查循环 / 工具数据回调）会释放 UI 线程正在绘制的图。
+            if (InvokeRequired) {
+                try {
+                    BeginInvoke(new Action(InvokeResizing));
+                } catch (InvalidOperationException) {
+                    // 句柄在判断与投递之间被销毁，忽略
+                }
+                return;
+            }
             _borderRect.Size = Size;
             _borderSize = Width / 40 + Height / 80;
             if (ConerRadius == 0) {

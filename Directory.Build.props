@@ -1,0 +1,47 @@
+<Project>
+
+  <!--
+    单一版本源：安装项目的 ProductVersion，构建时注入所有程序集版本。
+
+    为什么必须给每个项目都注入：
+    Windows Installer 的默认文件替换规则是「新文件版本号必须严格大于旧文件」才覆盖。
+    如果某个 DLL 的 FileVersion 恒为 1.0.0.0，客户升级安装时旧文件不会被替换，
+    会出现「新 exe + 旧 DLL」混装，典型症状就是 MissingFieldException / MissingMethodException。
+
+    vdproj 的 ProductVersion 每次发版递增，注入后这些 DLL 的 FileVersion 也会递增，MSI 即可正常覆盖。
+  -->
+  <PropertyGroup>
+    <SetupProjectFile>$(MSBuildThisFileDirectory)OperationGuidanceNew_Setup\OperationGuidanceNew_Setup.vdproj</SetupProjectFile>
+  </PropertyGroup>
+
+  <UsingTask TaskName="ReadSetupProductVersion" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SetupFile ParameterType="System.String" Required="true" />
+      <Version ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Version = "";
+        if (System.IO.File.Exists(SetupFile)) {
+          var match = System.Text.RegularExpressions.Regex.Match(
+            System.IO.File.ReadAllText(SetupFile),
+            "\"ProductVersion\"\\s*=\\s*\"8:([0-9]+(?:\\.[0-9]+)*)\"");
+          if (match.Success) Version = match.Groups[1].Value;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="InjectSetupVersion" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <ReadSetupProductVersion SetupFile="$(SetupProjectFile)">
+      <Output TaskParameter="Version" PropertyName="_SetupProductVersion" />
+    </ReadSetupProductVersion>
+    <Warning Condition="'$(_SetupProductVersion)' == '' and Exists('$(SetupProjectFile)')"
+             Text="未能从 $(SetupProjectFile) 解析 ProductVersion，程序集版本将回退到默认值。" />
+    <PropertyGroup Condition="'$(_SetupProductVersion)' != ''">
+      <Version>$(_SetupProductVersion)</Version>
+    </PropertyGroup>
+  </Target>
+
+</Project>
