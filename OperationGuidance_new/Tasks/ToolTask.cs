@@ -47,6 +47,10 @@ namespace OperationGuidance_new.Tasks {
         private const long NeverMs = long.MinValue / 2;
         private long _lastRundownAtMs = NeverMs;
         private long _lastDeviceCommandAtMs = NeverMs;
+        // X7 无锁/解锁反馈：按期望状态周期补发，避免单次丢失后永久失步
+        private long _lastLockAssertAtMs = NeverMs;
+        private long _lastUnlockAssertAtMs = NeverMs;
+        private long _lastLockDeferLogAtMs = NeverMs;
         // 命令闸门：保证 X7 的锁/解锁序列与 PSet 发送不交叠
         private readonly SemaphoreSlim _commandGate = new(1, 1);
         // 诊断用：连接世代号与本地端口（每次 TCP 建连递增）
@@ -64,6 +68,8 @@ namespace OperationGuidance_new.Tasks {
         public int HandshakeTimeoutMs { get; set; } = 5000;
         /// <summary>PSet 前要求的静默窗口（毫秒）。距最近一次拧紧结果与最近一次指令发送均需超过该值。0 = 关闭。</summary>
         public int PSetQuietWindowMs { get; set; } = 1200;
+        /// <summary>X7 锁状态补发的最小间隔（毫秒）。测试可注入较小值以缩短用例时长。</summary>
+        public int LockStateReassertIntervalMs { get; set; } = 2000;
         /// <summary>是否启用静默窗口与命令闸门（X7 专属；0 = 关闭，回到改动前行为）。</summary>
         private bool UsesCommandPacing => _toolType is ToolSudongX7 && PSetQuietWindowMs > 0;
         protected virtual long NowMs => Environment.TickCount64;
@@ -559,6 +565,37 @@ namespace OperationGuidance_new.Tasks {
             return true;
         }
 
+        /// <summary>X7 专属：期望锁状态是否需要周期补发（无锁反馈，单次发送不可信）。</summary>
+        private bool ShouldReassertLockState(ref long lastAssertAtMs) {
+            if (!UsesCommandPacing || _sendingPSet != -1) {
+                return false;
+            }
+            long last = Interlocked.Read(ref lastAssertAtMs);
+            if (last != NeverMs && SinceMs(last) < LockStateReassertIntervalMs) {
+                return false;
+            }
+            return IsQuietWindowSatisfied();
+        }
+
+        /// <summary>静默窗口未满足时延迟本次锁/解锁发送并回滚 pending；返回 true 表示调用方应直接返回。</summary>
+        private bool TryDeferWhileBusy(string command, PendingLockCommand expected) {
+            if (IsQuietWindowSatisfied()) {
+                return false;
+            }
+            LogLockCommandDeferred(command);
+            ClearPending(expected);
+            return true;
+        }
+
+        private void LogLockCommandDeferred(string command) {
+            long last = Interlocked.Read(ref _lastLockDeferLogAtMs);
+            if (last != NeverMs && SinceMs(last) < 1000) {
+                return;
+            }
+            Interlocked.Exchange(ref _lastLockDeferLogAtMs, NowMs);
+            logger.Debug($"{Tag()} {command} deferred — controller busy window (sinceRundownMs={SinceMs(ReadLastRundown())}, sinceCmdMs={SinceMs(ReadLastCommand())})");
+        }
+
         public async Task<bool> SendPSetAsync(int pSetNumber) {
             if (pSetNumber == -1) {
                 logger.Warn($"[TOOL:{_device_name}-{_ip}:{_port}] PSet failed - pset can not set to -1");
@@ -746,11 +783,14 @@ namespace OperationGuidance_new.Tasks {
                     return;
                 }
                 if (_locked && _pendingLockCommand != PendingLockCommand.Unlock) {
-                    logger.Debug($"[TOOL:{_device_name}-{_ip}:{_port}] SendLock skipped — already locked (locked={_locked}, pending={_pendingLockCommand})");
-                    return;
+                    if (!ShouldReassertLockState(ref _lastLockAssertAtMs)) {
+                        logger.Debug($"[TOOL:{_device_name}-{_ip}:{_port}] SendLock skipped — already locked (locked={_locked}, pending={_pendingLockCommand})");
+                        return;
+                    }
+                    logger.Info($"{Tag()} X7 lock re-assert — no lock feedback, previous LOCK may have been dropped");
+                } else {
+                    logger.Info($"[TOOL:{_device_name}-{_ip}:{_port}] Locking");
                 }
-
-                logger.Info($"[TOOL:{_device_name}-{_ip}:{_port}] Locking");
                 _pendingLockCommand = PendingLockCommand.Lock;
             }
             PerformLock();
@@ -765,7 +805,10 @@ namespace OperationGuidance_new.Tasks {
 
                 logger.Info($"[TOOL:{_device_name}-{_ip}:{_port}] Force locking");
                 _pendingLockCommand = PendingLockCommand.None;
-                UpdateInternalLockState(true);
+                // X7 开启静默窗口时不在发送前乐观置位：发送可能被静默窗口延迟，状态由 PerformLock 在真正发出后设置
+                if (!UsesCommandPacing) {
+                    UpdateInternalLockState(true);
+                }
             }
             PerformLock();
         }
@@ -780,6 +823,10 @@ namespace OperationGuidance_new.Tasks {
                 return;
             }
             try {
+                if (TryDeferWhileBusy("Lock", PendingLockCommand.Lock)) {
+                    return;
+                }
+
                 bool sent = false;
                 if (_toolType is ToolPFSeries toolPF) {
                     sent = SendCommand(toolPF.COMMAND_LOCK_ASCII.GetMessage());
@@ -792,6 +839,7 @@ namespace OperationGuidance_new.Tasks {
                     if (sent) {
                         // 速动没有 解/锁枪 反馈，因此发完就自己设置
                         UpdateInternalLockState(true);
+                        Interlocked.Exchange(ref _lastLockAssertAtMs, NowMs);
                     }
                 } else if (_toolType is ToolFITFTC6 toolFitFTC6) {
                     _lockStatusSending = true;
@@ -819,11 +867,14 @@ namespace OperationGuidance_new.Tasks {
                     return;
                 }
                 if (!_locked && _pendingLockCommand != PendingLockCommand.Lock) {
-                    logger.Debug($"[TOOL:{_device_name}-{_ip}:{_port}] SendUnlock skipped — already unlocked (locked={_locked}, pending={_pendingLockCommand})");
-                    return;
+                    if (!ShouldReassertLockState(ref _lastUnlockAssertAtMs)) {
+                        logger.Debug($"[TOOL:{_device_name}-{_ip}:{_port}] SendUnlock skipped — already unlocked (locked={_locked}, pending={_pendingLockCommand})");
+                        return;
+                    }
+                    logger.Info($"{Tag()} X7 unlock re-assert — no lock feedback, previous UNLOCK may have been dropped");
+                } else {
+                    logger.Info($"[TOOL:{_device_name}-{_ip}:{_port}] Unlocking");
                 }
-
-                logger.Info($"[TOOL:{_device_name}-{_ip}:{_port}] Unlocking");
                 _pendingLockCommand = PendingLockCommand.Unlock;
             }
             PerformUnlock();
@@ -838,7 +889,10 @@ namespace OperationGuidance_new.Tasks {
 
                 logger.Info($"[TOOL:{_device_name}-{_ip}:{_port}] Force unlocking");
                 _pendingLockCommand = PendingLockCommand.None;
-                UpdateInternalLockState(false);
+                // X7 开启静默窗口时不在发送前乐观置位：发送可能被静默窗口延迟，状态由 PerformUnlock 在真正发出后设置
+                if (!UsesCommandPacing) {
+                    UpdateInternalLockState(false);
+                }
             }
             PerformUnlock();
         }
@@ -853,6 +907,10 @@ namespace OperationGuidance_new.Tasks {
                 return;
             }
             try {
+                if (TryDeferWhileBusy("Unlock", PendingLockCommand.Unlock)) {
+                    return;
+                }
+
                 bool sent = false;
                 if (_toolType is ToolPFSeries toolPF) {
                     sent = SendCommand(toolPF.COMMAND_UNLOCK_ASCII.GetMessage());
@@ -865,6 +923,7 @@ namespace OperationGuidance_new.Tasks {
                     if (sent) {
                         // 速动没有 解/锁枪 反馈，因此发完就自己设置
                         UpdateInternalLockState(false);
+                        Interlocked.Exchange(ref _lastUnlockAssertAtMs, NowMs);
                     }
                 } else if (_toolType is ToolFITFTC6 toolFitFTC6) {
                     _lockStatusSending = false;
@@ -877,6 +936,15 @@ namespace OperationGuidance_new.Tasks {
             } finally {
                 if (gated) {
                     _commandGate.Release();
+                }
+            }
+        }
+
+        /// <summary>静默窗口延迟时回滚 pending：不是发送失败，不记 WARN。</summary>
+        private void ClearPending(PendingLockCommand expected) {
+            lock (LockSyncObject) {
+                if (_pendingLockCommand == expected) {
+                    _pendingLockCommand = PendingLockCommand.None;
                 }
             }
         }

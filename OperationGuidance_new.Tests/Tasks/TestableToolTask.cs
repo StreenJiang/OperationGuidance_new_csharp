@@ -33,6 +33,9 @@ public class TestableToolTask : ToolTask
     /// <summary>Set a custom handler for SendCommand. Return null to use default (true).</summary>
     public void SetSendHandler(Func<string, bool>? handler) => _sendHandler = handler;
 
+    /// <summary>Number of SendCommand invocations (test-only; independent of the handler result).</summary>
+    public int SentCount { get; private set; }
+
     /// <summary>Simulate SendCommand returns: a list of bool results consumed in order.</summary>
     public void SetSendResults(params bool[] results)
     {
@@ -42,6 +45,7 @@ public class TestableToolTask : ToolTask
 
     protected override bool SendCommand(string command)
     {
+        SentCount++;
         bool ok = _sendHandler?.Invoke(command) ?? true;
         if (ok) NoteDeviceCommandSent();
         return ok;
@@ -49,6 +53,7 @@ public class TestableToolTask : ToolTask
 
     public long NowForTest => NowMs;
     public void SetLastRundownForTest(long ms) => SetField("_lastRundownAtMs", ms);
+    public void SetSendingPSetForTest(int value) => SetField("_sendingPSet", value);
 
     // --- Reflection-based state accessors for assertions ---
 

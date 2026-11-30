@@ -64,4 +64,39 @@
     </Reference>
   </ItemGroup>
 
+  <!-- 单一版本源：安装项目的 ProductVersion。构建时注入程序集版本，避免日志/exe 文件版本/安装包版本不一致。 -->
+  <PropertyGroup>
+    <SetupProjectFile>$(MSBuildProjectDirectory)\..\OperationGuidanceNew_Setup\OperationGuidanceNew_Setup.vdproj</SetupProjectFile>
+  </PropertyGroup>
+
+  <UsingTask TaskName="ReadSetupProductVersion" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SetupFile ParameterType="System.String" Required="true" />
+      <Version ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Version = "";
+        if (System.IO.File.Exists(SetupFile)) {
+          var match = System.Text.RegularExpressions.Regex.Match(
+            System.IO.File.ReadAllText(SetupFile),
+            "\"ProductVersion\"\\s*=\\s*\"8:([0-9]+(?:\\.[0-9]+)*)\"");
+          if (match.Success) Version = match.Groups[1].Value;
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="InjectSetupVersion" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <ReadSetupProductVersion SetupFile="$(SetupProjectFile)">
+      <Output TaskParameter="Version" PropertyName="_SetupProductVersion" />
+    </ReadSetupProductVersion>
+    <Warning Condition="'$(_SetupProductVersion)' == '' and Exists('$(SetupProjectFile)')"
+             Text="未能从 $(SetupProjectFile) 解析 ProductVersion，程序集版本将回退到默认值。" />
+    <PropertyGroup Condition="'$(_SetupProductVersion)' != ''">
+      <Version>$(_SetupProductVersion)</Version>
+    </PropertyGroup>
+  </Target>
+
 </Project>

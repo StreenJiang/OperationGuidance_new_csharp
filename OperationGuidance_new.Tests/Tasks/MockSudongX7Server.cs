@@ -25,6 +25,8 @@ public sealed class MockSudongX7Server : IDisposable
     public int Port { get; private set; }
     public int AcceptedConnections { get; private set; }
     public int IgnoredPSetCount { get; private set; }
+    /// <summary>收到的锁/解锁帧总数（cmd 0x01）。</summary>
+    public int LockUnlockCount { get; private set; }
     public DateTime? LastRundownUtc { get; private set; }
     public DateTime? LastLockUnlockUtc { get; private set; }
     public bool Silent { get; set; }
@@ -139,6 +141,7 @@ public sealed class MockSudongX7Server : IDisposable
         if (cmd == 0x01) { // 锁 / 解锁
             lock (_lock) {
                 LastLockUnlockUtc = DateTime.UtcNow;
+                LockUnlockCount++;
             }
             return;
         }
